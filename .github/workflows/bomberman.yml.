@@ -1,0 +1,192 @@
+name: Gerar APK Bomberman
+on:
+  workflow_dispatch:
+  push:
+    paths: ['.github/workflows/bomberman.yml']
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: '17' }
+      - uses: gradle/actions/setup-gradle@v4
+        with: { gradle-version: '8.7' }
+      - name: Criar e compilar
+        run: |
+          J=app/src/main/java/com/meubomberman; mkdir -p $J app/src/main/jniLibs/arm64-v8a
+          cat > settings.gradle <<'EOF'
+          pluginManagement { repositories { google(); mavenCentral(); gradlePluginPortal() } }
+          dependencyResolutionManagement { repositories { google(); mavenCentral(); maven { url 'https://jitpack.io' } } }
+          include ':app'
+          EOF
+          echo "android.useAndroidX=true" > gradle.properties
+          echo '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' | base64 -d > app/chave.p12
+          cat > app/build.gradle <<'EOF'
+          plugins { id 'com.android.application' version '8.5.2' }
+          android {
+            namespace 'com.meubomberman'
+            compileSdk 34
+            defaultConfig { applicationId 'com.meubomberman'; minSdk 26; targetSdk 34; versionCode 2; versionName '2.0'; ndk { abiFilters 'arm64-v8a' } }
+            signingConfigs { fixa { storeFile file('chave.p12'); storeType 'pkcs12'; storePassword 'mariocollections'; keyAlias 'mario'; keyPassword 'mariocollections' } }
+            buildTypes { debug { signingConfig signingConfigs.fixa } }
+            compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
+            packaging { jniLibs { useLegacyPackaging true } }
+          }
+          dependencies {
+            implementation platform('org.jetbrains.kotlin:kotlin-bom:1.8.22')
+            implementation 'androidx.activity:activity:1.8.2'
+            implementation 'org.jetbrains.kotlinx:kotlinx-coroutines-core:1.6.4'
+            implementation 'com.github.swordfish90:libretrodroid:0.12.0'
+          }
+          EOF
+          cat > app/src/main/AndroidManifest.xml <<'EOF'
+          <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+            <application android:label="Bomberman Hardball" android:theme="@android:style/Theme.Material.NoActionBar.Fullscreen">
+              <activity android:name=".Menu" android:exported="true" android:screenOrientation="sensorLandscape">
+                <intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter>
+              </activity>
+              <activity android:name=".Jogo" android:process=":jogo" android:screenOrientation="sensorLandscape" android:configChanges="orientation|screenSize|keyboardHidden"/>
+            </application>
+          </manifest>
+          EOF
+          cat > $J/Menu.java <<'EOF'
+          package com.meubomberman;
+          import android.app.Activity;
+          import android.content.Intent;
+          import android.database.Cursor;
+          import android.os.Bundle;
+          import android.provider.OpenableColumns;
+          import android.widget.*;
+          import java.io.*;
+          public class Menu extends Activity {
+            TextView estado; Button jogar, importar, bios;
+            static File pastaBios(Activity a) { File f = new File(a.getFilesDir(), "pcsx2/bios"); f.mkdirs(); return f; }
+            static File rom(Activity a) {
+              File[] f = a.getFilesDir().listFiles((d, n) -> n.startsWith("jogo."));
+              return f != null && f.length > 0 ? f[0] : null;
+            }
+            protected void onCreate(Bundle b) {
+              super.onCreate(b);
+              LinearLayout l = new LinearLayout(this); l.setOrientation(1); l.setGravity(17); l.setBackgroundColor(0xff12204a);
+              TextView t = new TextView(this); t.setText("BOMBERMAN HARDBALL"); t.setTextSize(30); t.setTextColor(0xffffcc00); t.setTypeface(null, 1); t.setGravity(17);
+              estado = new TextView(this); estado.setTextColor(0xffffffff); estado.setGravity(17); estado.setPadding(0, 16, 0, 16);
+              jogar = new Button(this); jogar.setText("\u25b6 Jogar");
+              importar = new Button(this); importar.setText("Importar ISO");
+              bios = new Button(this); bios.setText("Importar BIOS");
+              bios.setOnClickListener(v -> startActivityForResult(new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*"), 2));
+              jogar.setOnClickListener(v -> startActivity(new Intent(this, Jogo.class)));
+              importar.setOnClickListener(v -> startActivityForResult(new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*"), 1));
+              l.addView(t); l.addView(estado); l.addView(jogar, 600, -2); l.addView(importar, 600, -2); l.addView(bios, 600, -2);
+              setContentView(l); mostrar();
+            }
+            void mostrar() {
+              boolean tem = rom(this) != null;
+              String[] b = pastaBios(this).list(); boolean temBios = b != null && b.length > 0;
+              estado.setText((tem ? "ISO pronta" : "Sem ISO") + "  |  " + (temBios ? "BIOS pronta" : "Sem BIOS"));
+              jogar.setEnabled(tem && temBios); importar.setEnabled(true); bios.setEnabled(true);
+            }
+            protected void onActivityResult(int c, int r, Intent d) {
+              if (r != RESULT_OK || d == null) return;
+              String nome = "";
+              try (Cursor q = getContentResolver().query(d.getData(), new String[]{OpenableColumns.DISPLAY_NAME}, null, null, null)) {
+                if (q != null && q.moveToFirst()) nome = q.getString(0).toLowerCase();
+              }
+              boolean ehBios = c == 2;
+              if (ehBios && !nome.matches(".*\\.(bin|rom)")) { Toast.makeText(this, "Use a BIOS .bin ou .rom (extraia o zip antes)", 1).show(); return; }
+              if (!ehBios && !nome.matches(".*\\.(iso|chd|cso|isz|bin)")) { Toast.makeText(this, "Use .iso, .chd, .cso, .isz ou .bin (extraia o zip antes)", 1).show(); return; }
+              String ext = nome.substring(nome.lastIndexOf('.'));
+              File destino = ehBios ? new File(pastaBios(this), "bios" + ext) : new File(getFilesDir(), "jogo" + ext);
+              estado.setText("Copiando, espere..."); jogar.setEnabled(false); importar.setEnabled(false); bios.setEnabled(false);
+              new Thread(() -> {
+                File tmp = new File(getFilesDir(), "copia.tmp"); boolean ok = false;
+                try (InputStream e = getContentResolver().openInputStream(d.getData()); OutputStream s = new FileOutputStream(tmp)) {
+                  byte[] buf = new byte[1 << 20]; int q;
+                  while ((q = e.read(buf)) > 0) s.write(buf, 0, q);
+                  ok = true;
+                } catch (Exception x) {}
+                if (ok) { File v = ehBios ? destino : rom(this); if (v != null) v.delete(); tmp.renameTo(destino); } else tmp.delete();
+                boolean deu = ok;
+                runOnUiThread(() -> { mostrar(); if (!deu) Toast.makeText(this, "Falha ao copiar (falta espaço?)", 1).show(); });
+              }).start();
+            }
+          }
+          EOF
+          cat > $J/Jogo.java <<'EOF'
+          package com.meubomberman;
+          import android.os.Bundle;
+          import android.view.*;
+          import android.widget.*;
+          import androidx.activity.ComponentActivity;
+          import com.swordfish.libretrodroid.*;
+          public class Jogo extends ComponentActivity {
+            GLRetroView retro; FrameLayout tela; int w, h;
+            protected void onCreate(Bundle b) {
+              super.onCreate(b);
+              GLRetroViewData d = new GLRetroViewData(this);
+              d.setCoreFilePath(getApplicationInfo().nativeLibraryDir + "/libpcee2.so");
+              d.setGameFilePath(Menu.rom(this).getAbsolutePath());
+              d.setSystemDirectory(getFilesDir().getAbsolutePath());
+              d.setSavesDirectory(getFilesDir().getAbsolutePath());
+              retro = new GLRetroView(this, d);
+              getLifecycle().addObserver(retro);
+              tela = new FrameLayout(this); tela.setBackgroundColor(0xff000000);
+              tela.addView(retro, new FrameLayout.LayoutParams(-1, -1, 17));
+              w = getResources().getDisplayMetrics().widthPixels; h = getResources().getDisplayMetrics().heightPixels;
+              direcional();
+              botao("\u2715", 97, .86f, .78f); botao("\u25cb", 96, .93f, .63f); botao("\u25a1", 100, .79f, .63f); botao("\u25b3", 99, .86f, .48f);
+              botao("L1", 102, .03f, .08f); botao("R1", 103, .90f, .08f); botao("SELECT", 109, .38f, .86f); botao("START", 108, .54f, .86f);
+              setContentView(tela);
+            }
+            TextView bola(String s, int x, int y, int lado) {
+              TextView t = new TextView(this); t.setText(s); t.setGravity(17); t.setTextColor(0xffffffff); t.setTextSize(s.length() > 2 ? 11 : 22);
+              android.graphics.drawable.GradientDrawable f = new android.graphics.drawable.GradientDrawable();
+              f.setColor(0x44ffffff); f.setCornerRadius(lado / 2f); t.setBackground(f);
+              FrameLayout.LayoutParams p = new FrameLayout.LayoutParams(lado, lado); p.leftMargin = x; p.topMargin = y;
+              tela.addView(t, p); return t;
+            }
+            void botao(String s, int tecla, float x, float y) {
+              bola(s, (int)(w * x), (int)(h * y), (int)(h * .14f)).setOnTouchListener((v, e) -> {
+                int a = e.getActionMasked();
+                if (a == 0) retro.sendKeyEvent(0, tecla, 0); else if (a == 1 || a == 3) retro.sendKeyEvent(1, tecla, 0);
+                return true;
+              });
+            }
+            void direcional() {
+              bola("\u271b", (int)(w * .04f), (int)(h * .50f), (int)(h * .40f)).setOnTouchListener((v, e) -> {
+                int a = e.getActionMasked(); float x = 0, y = 0;
+                if (a != 1 && a != 3) {
+                  float dx = e.getX() / v.getWidth() - .5f, dy = e.getY() / v.getHeight() - .5f;
+                  if (Math.abs(dx) > .15f) x = Math.signum(dx);
+                  if (Math.abs(dy) > .15f) y = Math.signum(dy);
+                }
+                retro.sendMotionEvent(GLRetroView.MOTION_SOURCE_DPAD, x, y, 0);
+                return true;
+              });
+            }
+            public boolean dispatchKeyEvent(KeyEvent e) {
+              int k = e.getKeyCode();
+              if (!KeyEvent.isGamepadButton(k)) return super.dispatchKeyEvent(e);
+              int t = k == 96 ? 97 : k == 97 ? 96 : k == 99 ? 100 : k == 100 ? 99 : k;
+              retro.sendKeyEvent(e.getAction(), t, 0); return true;
+            }
+            public boolean dispatchGenericMotionEvent(MotionEvent e) {
+              if ((e.getSource() & InputDevice.SOURCE_JOYSTICK) != InputDevice.SOURCE_JOYSTICK) return super.dispatchGenericMotionEvent(e);
+              retro.sendMotionEvent(GLRetroView.MOTION_SOURCE_DPAD, e.getAxisValue(15), e.getAxisValue(16), 0);
+              retro.sendMotionEvent(GLRetroView.MOTION_SOURCE_ANALOG_LEFT, e.getAxisValue(0), e.getAxisValue(1), 0);
+              return true;
+            }
+            public void onWindowFocusChanged(boolean f) {
+              super.onWindowFocusChanged(f);
+              if (f) getWindow().getDecorView().setSystemUiVisibility(5894);
+            }
+          }
+          EOF
+          curl -fL --retry 3 -o n.zip https://buildbot.libretro.com/nightly/android/latest/arm64-v8a/pcee2_libretro_android.so.zip
+          unzip -p n.zip > app/src/main/jniLibs/arm64-v8a/libpcee2.so
+          gradle :app:assembleDebug --no-daemon
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: bomberman-apk
+          path: app/build/outputs/apk/debug/app-debug.apk
