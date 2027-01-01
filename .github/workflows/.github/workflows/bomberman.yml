@@ -27,7 +27,7 @@ jobs:
           android {
             namespace 'com.meubomberman'
             compileSdk 34
-            defaultConfig { applicationId 'com.meubomberman'; minSdk 26; targetSdk 34; versionCode 2; versionName '2.0'; ndk { abiFilters 'arm64-v8a' } }
+            defaultConfig { applicationId 'com.meubomberman'; minSdk 26; targetSdk 34; versionCode 3; versionName '3.0'; ndk { abiFilters 'arm64-v8a' } }
             signingConfigs { fixa { storeFile file('chave.p12'); storeType 'pkcs12'; storePassword 'mariocollections'; keyAlias 'mario'; keyPassword 'mariocollections' } }
             buildTypes { debug { signingConfig signingConfigs.fixa } }
             compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
@@ -53,38 +53,150 @@ jobs:
           cat > $J/Menu.java <<'EOF'
           package com.meubomberman;
           import android.app.Activity;
-          import android.content.Intent;
+          import android.content.*;
           import android.database.Cursor;
+          import android.graphics.*;
+          import android.graphics.drawable.*;
           import android.os.Bundle;
           import android.provider.OpenableColumns;
+          import android.view.*;
           import android.widget.*;
           import java.io.*;
           public class Menu extends Activity {
-            TextView estado; Button jogar, importar, bios;
-            static File pastaBios(Activity a) { File f = new File(a.getFilesDir(), "pcsx2/bios"); f.mkdirs(); return f; }
-            static File rom(Activity a) {
+            static final int AMARELO = 0xffffcc00, CARTAO = 0xe01f1740, CINZA = 0xffcfc6e8;
+            static final String[] NOMES = {"\u2715","\u25cb","\u25a1","\u25b3","L1","R1","L2","R2","Select","Start"};
+            static final int[] ALVO = {97,96,100,99,102,103,104,105,109,108}, PADRAO = {96,97,99,100,102,103,104,105,109,108};
+            int pagina = 0, esperando = -1; boolean copiando = false;
+            static SharedPreferences cfg(Context c) { return c.getSharedPreferences("cfg", 4); }
+            static File pastaBios(Context a) { File f = new File(a.getFilesDir(), "pcsx2/bios"); f.mkdirs(); return f; }
+            static File rom(Context a) {
               File[] f = a.getFilesDir().listFiles((d, n) -> n.startsWith("jogo."));
               return f != null && f.length > 0 ? f[0] : null;
             }
-            protected void onCreate(Bundle b) {
-              super.onCreate(b);
-              LinearLayout l = new LinearLayout(this); l.setOrientation(1); l.setGravity(17); l.setBackgroundColor(0xff12204a);
-              TextView t = new TextView(this); t.setText("BOMBERMAN HARDBALL"); t.setTextSize(30); t.setTextColor(0xffffcc00); t.setTypeface(null, 1); t.setGravity(17);
-              estado = new TextView(this); estado.setTextColor(0xffffffff); estado.setGravity(17); estado.setPadding(0, 16, 0, 16);
-              jogar = new Button(this); jogar.setText("\u25b6 Jogar");
-              importar = new Button(this); importar.setText("Importar ISO");
-              bios = new Button(this); bios.setText("Importar BIOS");
-              bios.setOnClickListener(v -> startActivityForResult(new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*"), 2));
-              jogar.setOnClickListener(v -> startActivity(new Intent(this, Jogo.class)));
-              importar.setOnClickListener(v -> startActivityForResult(new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*"), 1));
-              l.addView(t); l.addView(estado); l.addView(jogar, 600, -2); l.addView(importar, 600, -2); l.addView(bios, 600, -2);
-              setContentView(l); mostrar();
+            boolean temBios() { String[] b = pastaBios(this).list(); return b != null && b.length > 0; }
+            int dp(int v) { return (int)(v * getResources().getDisplayMetrics().density); }
+            protected void onCreate(Bundle b) { super.onCreate(b); mostrar(0); }
+            public void onBackPressed() { if (pagina != 0) mostrar(0); else super.onBackPressed(); }
+            public void onWindowFocusChanged(boolean f) { super.onWindowFocusChanged(f); if (f) getWindow().getDecorView().setSystemUiVisibility(5894); }
+            GradientDrawable fundo(int cor, int borda) {
+              GradientDrawable g = new GradientDrawable(); g.setColor(cor); g.setCornerRadius(dp(14));
+              if (borda != 0) g.setStroke(dp(2), borda); return g;
             }
-            void mostrar() {
-              boolean tem = rom(this) != null;
-              String[] b = pastaBios(this).list(); boolean temBios = b != null && b.length > 0;
-              estado.setText((tem ? "ISO pronta" : "Sem ISO") + "  |  " + (temBios ? "BIOS pronta" : "Sem BIOS"));
-              jogar.setEnabled(tem && temBios); importar.setEnabled(true); bios.setEnabled(true);
+            TextView texto(String s, int tam, int cor) {
+              TextView t = new TextView(this); t.setText(s); t.setTextSize(tam); t.setTextColor(cor); return t;
+            }
+            LinearLayout caixa(int sentido) { LinearLayout l = new LinearLayout(this); l.setOrientation(sentido); return l; }
+            LinearLayout cartao(String titulo, String sub, boolean destaque, Runnable acao) {
+              LinearLayout c = caixa(1); c.setGravity(Gravity.CENTER_VERTICAL); c.setPadding(dp(22), dp(8), dp(16), dp(8));
+              int cor = destaque ? 0xeee0118a : titulo.equals("Arquivos") ? 0xee1f6fd0 : titulo.equals("Controles") ? 0xeee8780a : 0xee249a52;
+              c.setBackground(fundo(cor, destaque ? AMARELO : -1));
+              if (destaque) c.addView(texto("\u25b6", 36, AMARELO));
+              TextView nome = texto(titulo, 22, -1), info = texto(sub, 13, -1);
+              nome.setTypeface(null, Typeface.BOLD); nome.setShadowLayer(3, 3, 3, 0xff000000); info.setShadowLayer(3, 2, 2, 0xff000000);
+              c.addView(nome); c.addView(info);
+              c.setOnClickListener(v -> acao.run()); return c;
+            }
+            LinearLayout.LayoutParams peso(int w, int h, float p, int m) {
+              LinearLayout.LayoutParams l = new LinearLayout.LayoutParams(w, h, p); l.setMargins(m, m, m, m); return l;
+            }
+            void mostrar(int p) {
+              pagina = p; esperando = -1;
+              FrameLayout raiz = new FrameLayout(this);
+              raiz.setBackground(new GradientDrawable(GradientDrawable.Orientation.TL_BR, new int[]{0xff3a8fd9, 0xff12204a, 0xff2a1250}));
+              File img = new File(getFilesDir(), "fundo.img");
+              if (img.exists()) {
+                BitmapFactory.Options o = new BitmapFactory.Options(); o.inJustDecodeBounds = true;
+                BitmapFactory.decodeFile(img.getPath(), o);
+                o.inSampleSize = Math.max(1, o.outWidth / 1600); o.inJustDecodeBounds = false;
+                ImageView i = new ImageView(this); i.setScaleType(ImageView.ScaleType.CENTER_CROP);
+                i.setImageBitmap(BitmapFactory.decodeFile(img.getPath(), o)); i.setColorFilter(0x55000000, PorterDuff.Mode.SRC_ATOP);
+                raiz.addView(i, -1, -1);
+              }
+              LinearLayout col = caixa(1); col.setPadding(dp(36), dp(12), dp(36), dp(10)); raiz.addView(col, -1, -1);
+              if (p == 0) inicio(col); else subtela(col, p);
+              setContentView(raiz);
+            }
+            void inicio(LinearLayout col) {
+              boolean iso = rom(this) != null, bios = temBios(), ok = iso && bios;
+              LinearLayout topo = caixa(0);
+              LinearLayout logo = caixa(1);
+              TextView a = texto("BOMBERMAN", 34, AMARELO), b = texto("HARDBALL", 24, 0xffff4455);
+              for (TextView t : new TextView[]{a, b}) { t.setTypeface(null, Typeface.BOLD_ITALIC); t.setShadowLayer(2, 5, 5, 0xff1a1038); logo.addView(t); }
+              topo.addView(logo, new LinearLayout.LayoutParams(0, -2, 1));
+              TextView st = texto(copiando ? "\u25cf Copiando..." : ok ? "\u25cf Jogo pronto" : !iso ? "\u25cf Falta a ISO" : "\u25cf Falta a BIOS", 15, ok ? 0xff3ddc5a : 0xffffaa33);
+              st.setBackground(fundo(0xcc111122, 0)); st.setPadding(dp(16), dp(6), dp(16), dp(6)); topo.addView(st, -2, -2);
+              col.addView(topo, -1, -2);
+              LinearLayout linha = caixa(0), meio = caixa(1);
+              linha.addView(cartao("Jogar", "Come\u00e7ar o jogo", true, () -> {
+                if (copiando) return;
+                if (rom(this) != null && temBios()) startActivity(new Intent(this, Jogo.class)); else mostrar(1);
+              }), peso(0, -1, 1.1f, dp(6)));
+              meio.addView(cartao("Arquivos", "ISO, BIOS e fundo", false, () -> mostrar(1)), peso(-1, 0, 1, dp(6)));
+              meio.addView(cartao("Controles", "Toque e controle", false, () -> mostrar(2)), peso(-1, 0, 1, dp(6)));
+              linha.addView(meio, new LinearLayout.LayoutParams(0, -1, 1.1f));
+              linha.addView(cartao("Configura\u00e7\u00f5es", "Som e tela", false, () -> mostrar(3)), peso(0, -1, 1, dp(6)));
+              col.addView(linha, new LinearLayout.LayoutParams(-1, 0, 1));
+              LinearLayout pe = caixa(0); pe.addView(texto("v3.0", 12, CINZA), new LinearLayout.LayoutParams(0, -2, 1));
+              TextView autor = texto("Criador do Port - @ronald.zx07", 13, AMARELO);
+              autor.setBackground(fundo(0xcc111122, 0)); autor.setPadding(dp(16), dp(4), dp(16), dp(4)); pe.addView(autor);
+              col.addView(pe, -1, -2);
+            }
+            void item(LinearLayout l, String titulo, String sub, String valor, Runnable acao) {
+              LinearLayout r = caixa(0), t = caixa(1); r.setGravity(Gravity.CENTER_VERTICAL);
+              r.setPadding(dp(22), dp(10), dp(22), dp(10)); r.setBackground(fundo(CARTAO, 0));
+              t.addView(texto(titulo, 17, -1)); if (sub != null) t.addView(texto(sub, 12, CINZA));
+              r.addView(t, new LinearLayout.LayoutParams(0, -2, 1)); r.addView(texto(valor, 16, AMARELO));
+              r.setOnClickListener(v -> acao.run()); l.addView(r, peso(-1, -2, 0, dp(3)));
+            }
+            void opcao(LinearLayout l, String titulo, String sub, String chave, int inicial, String... v) {
+              int atual = cfg(this).getInt(chave, inicial);
+              item(l, titulo, sub, "\u25c0   " + v[atual] + "   \u25b6", () -> {
+                cfg(this).edit().putInt(chave, (atual + 1) % v.length).commit(); mostrar(pagina);
+              });
+            }
+            void abrir(int codigo, String tipo) {
+              if (copiando) return;
+              startActivityForResult(new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType(tipo), codigo);
+            }
+            void subtela(LinearLayout col, int p) {
+              LinearLayout topo = caixa(0);
+              topo.addView(texto(p == 1 ? "Arquivos" : p == 2 ? "Controles" : "Configura\u00e7\u00f5es", 30, -1), new LinearLayout.LayoutParams(0, -2, 1));
+              TextView voltar = texto("\u25c0", 20, AMARELO); voltar.setGravity(17); voltar.setBackground(fundo(0x88111133, AMARELO));
+              voltar.setOnClickListener(v -> mostrar(0)); topo.addView(voltar, dp(46), dp(46)); col.addView(topo);
+              ScrollView s = new ScrollView(this); LinearLayout l = caixa(1); s.addView(l); col.addView(s, -1, -1);
+              if (p == 1) {
+                item(l, "Importar ISO", "iso, chd, cso, isz ou bin", rom(this) != null ? "Pronta" : "Falta", () -> abrir(1, "*/*"));
+                item(l, "Importar BIOS", "bin ou rom, fora do zip", temBios() ? "Pronta" : "Falta", () -> abrir(2, "*/*"));
+                item(l, "Fundo do menu", "Escolha uma imagem do celular", "Trocar", () -> abrir(3, "image/*"));
+              } else if (p == 2) {
+                opcao(l, "Controles de toque", "Autom\u00e1tico: some com controle conectado", "toque", 0, "Sempre", "Autom\u00e1tico", "Nunca");
+                item(l, "Editar os controles de toque", "Arraste os bot\u00f5es", "", () -> startActivity(new Intent(this, Jogo.class).putExtra("editar", true)));
+                item(l, "Posi\u00e7\u00f5es padr\u00e3o", null, "", () -> {
+                  SharedPreferences.Editor e = cfg(this).edit();
+                  for (String k : cfg(this).getAll().keySet()) if (k.startsWith("x_") || k.startsWith("y_")) e.remove(k);
+                  e.commit(); Toast.makeText(this, "Posi\u00e7\u00f5es restauradas", 0).show();
+                });
+                opcao(l, "Tamanho dos bot\u00f5es", null, "tam", 1, "Pequeno", "M\u00e9dio", "Grande");
+                opcao(l, "Vibra\u00e7\u00e3o", "Nos bot\u00f5es de toque", "vibra", 0, "Desligada", "Ligada");
+                for (int i = 0; i < NOMES.length; i++) {
+                  int n = i; int tecla = cfg(this).getInt("m" + ALVO[i], PADRAO[i]);
+                  item(l, NOMES[i], "Bot\u00e3o do controle", KeyEvent.keyCodeToString(tecla).replace("KEYCODE_BUTTON_", ""), () -> {
+                    esperando = n; Toast.makeText(this, "Aperte o bot\u00e3o no controle", 0).show();
+                  });
+                }
+                item(l, "Bot\u00f5es padr\u00e3o", null, "", () -> {
+                  SharedPreferences.Editor e = cfg(this).edit(); for (int t : ALVO) e.remove("m" + t); e.commit(); mostrar(2);
+                });
+              } else {
+                opcao(l, "Som", "Som do jogo", "som", 1, "Desligado", "Ligado");
+              }
+            }
+            public boolean dispatchKeyEvent(KeyEvent e) {
+              if (esperando >= 0 && KeyEvent.isGamepadButton(e.getKeyCode())) {
+                if (e.getAction() == 0) { cfg(this).edit().putInt("m" + ALVO[esperando], e.getKeyCode()).commit(); mostrar(2); }
+                return true;
+              }
+              return super.dispatchKeyEvent(e);
             }
             protected void onActivityResult(int c, int r, Intent d) {
               if (r != RESULT_OK || d == null) return;
@@ -92,12 +204,11 @@ jobs:
               try (Cursor q = getContentResolver().query(d.getData(), new String[]{OpenableColumns.DISPLAY_NAME}, null, null, null)) {
                 if (q != null && q.moveToFirst()) nome = q.getString(0).toLowerCase();
               }
-              boolean ehBios = c == 2;
-              if (ehBios && !nome.matches(".*\\.(bin|rom)")) { Toast.makeText(this, "Use a BIOS .bin ou .rom (extraia o zip antes)", 1).show(); return; }
-              if (!ehBios && !nome.matches(".*\\.(iso|chd|cso|isz|bin)")) { Toast.makeText(this, "Use .iso, .chd, .cso, .isz ou .bin (extraia o zip antes)", 1).show(); return; }
-              String ext = nome.substring(nome.lastIndexOf('.'));
-              File destino = ehBios ? new File(pastaBios(this), "bios" + ext) : new File(getFilesDir(), "jogo" + ext);
-              estado.setText("Copiando, espere..."); jogar.setEnabled(false); importar.setEnabled(false); bios.setEnabled(false);
+              if (c == 2 && !nome.matches(".*\\.(bin|rom)")) { Toast.makeText(this, "Use a BIOS .bin ou .rom (extraia o zip antes)", 1).show(); return; }
+              if (c == 1 && !nome.matches(".*\\.(iso|chd|cso|isz|bin)")) { Toast.makeText(this, "Use .iso, .chd, .cso, .isz ou .bin (extraia o zip antes)", 1).show(); return; }
+              String ext = c == 3 ? ".img" : nome.substring(nome.lastIndexOf('.'));
+              File destino = c == 2 ? new File(pastaBios(this), "bios" + ext) : new File(getFilesDir(), (c == 3 ? "fundo" : "jogo") + ext);
+              copiando = true; Toast.makeText(this, "Copiando, espere...", 1).show(); mostrar(pagina);
               new Thread(() -> {
                 File tmp = new File(getFilesDir(), "copia.tmp"); boolean ok = false;
                 try (InputStream e = getContentResolver().openInputStream(d.getData()); OutputStream s = new FileOutputStream(tmp)) {
@@ -105,9 +216,9 @@ jobs:
                   while ((q = e.read(buf)) > 0) s.write(buf, 0, q);
                   ok = true;
                 } catch (Exception x) {}
-                if (ok) { File v = ehBios ? destino : rom(this); if (v != null) v.delete(); tmp.renameTo(destino); } else tmp.delete();
+                if (ok) { File v = c == 1 ? rom(this) : destino; if (v != null) v.delete(); tmp.renameTo(destino); } else tmp.delete();
                 boolean deu = ok;
-                runOnUiThread(() -> { mostrar(); if (!deu) Toast.makeText(this, "Falha ao copiar (falta espaço?)", 1).show(); });
+                runOnUiThread(() -> { copiando = false; mostrar(pagina); Toast.makeText(this, deu ? "Pronto!" : "Falha ao copiar (falta espa\u00e7o?)", 1).show(); });
               }).start();
             }
           }
@@ -120,58 +231,109 @@ jobs:
           import androidx.activity.ComponentActivity;
           import com.swordfish.libretrodroid.*;
           public class Jogo extends ComponentActivity {
-            GLRetroView retro; FrameLayout tela; int w, h;
+            GLRetroView retro; FrameLayout tela; int w, h; boolean editar;
             protected void onCreate(Bundle b) {
               super.onCreate(b);
-              GLRetroViewData d = new GLRetroViewData(this);
+              editar = getIntent().getBooleanExtra("editar", false);
+            tela = new FrameLayout(this); tela.setBackgroundColor(0xff000000);
+            if (!editar) {
+            GLRetroViewData d = new GLRetroViewData(this);
               d.setCoreFilePath(getApplicationInfo().nativeLibraryDir + "/libpcee2.so");
               d.setGameFilePath(Menu.rom(this).getAbsolutePath());
               d.setSystemDirectory(getFilesDir().getAbsolutePath());
               d.setSavesDirectory(getFilesDir().getAbsolutePath());
               retro = new GLRetroView(this, d);
               getLifecycle().addObserver(retro);
-              tela = new FrameLayout(this); tela.setBackgroundColor(0xff000000);
+                retro.setAudioEnabled(Menu.cfg(this).getInt("som", 1) == 1);
               tela.addView(retro, new FrameLayout.LayoutParams(-1, -1, 17));
+            }
               w = getResources().getDisplayMetrics().widthPixels; h = getResources().getDisplayMetrics().heightPixels;
+              int modo = Menu.cfg(this).getInt("toque", 0);
+              boolean controle = false;
+              for (int id : InputDevice.getDeviceIds()) if ((InputDevice.getDevice(id).getSources() & InputDevice.SOURCE_GAMEPAD) == InputDevice.SOURCE_GAMEPAD) controle = true;
+              if (editar || modo == 0 || (modo == 1 && !controle)) {
               direcional();
-              botao("\u2715", 97, .86f, .78f); botao("\u25cb", 96, .93f, .63f); botao("\u25a1", 100, .79f, .63f); botao("\u25b3", 99, .86f, .48f);
-              botao("L1", 102, .03f, .08f); botao("R1", 103, .90f, .08f); botao("SELECT", 109, .38f, .86f); botao("START", 108, .54f, .86f);
+              botao("\u2715", 97, .663f, .819f); botao("\u25cb", 96, .733f, .671f); botao("\u25a1", 100, .593f, .671f); botao("\u25b3", 99, .663f, .523f);
+              botao("L1", 102, .173f, .04f); botao("R1", 103, .735f, .04f); botao("SELECT", 109, .38f, .86f); botao("START", 108, .54f, .86f);
+              botao("L2", 104, .173f, .20f); botao("R2", 105, .735f, .20f);
+              }
+              if (editar) Toast.makeText(this, "Arraste os botões. Voltar para sair.", 1).show();
               setContentView(tela);
             }
             TextView bola(String s, int x, int y, int lado) {
               TextView t = new TextView(this); t.setText(s); t.setGravity(17); t.setTextColor(0xffffffff); t.setTextSize(s.length() > 2 ? 11 : 22);
               android.graphics.drawable.GradientDrawable f = new android.graphics.drawable.GradientDrawable();
-              f.setColor(0x44ffffff); f.setCornerRadius(lado / 2f); t.setBackground(f);
+              int[] c = s.length() == 2 ? new int[]{0xff7fc4ff, 0xff1f6fd0, 0xff0b2f6b} : s.length() > 2 ? new int[]{0xffffe45c, 0xffff9d0a, 0xffd9420b} : new int[]{0xffff8ad0, 0xffe0118a, 0xff78004f};
+              f.setColors(c); f.setGradientType(1); f.setGradientCenter(.35f, .3f); f.setGradientRadius(lado * .75f);
+              f.setCornerRadius(lado / 2f); f.setStroke(lado / 18, 0xffffffff);
+              android.graphics.drawable.GradientDrawable preto = new android.graphics.drawable.GradientDrawable();
+              preto.setColor(0xff000000); preto.setCornerRadius(lado / 2f);
+              android.graphics.drawable.LayerDrawable bomba = new android.graphics.drawable.LayerDrawable(new android.graphics.drawable.Drawable[]{preto, f});
+              int borda = lado / 24; bomba.setLayerInset(1, borda, borda, borda, borda); bomba.setAlpha(215);
+              t.setShadowLayer(4, 2, 2, 0xff000000); t.setTypeface(null, 1); t.setBackground(bomba);
               FrameLayout.LayoutParams p = new FrameLayout.LayoutParams(lado, lado); p.leftMargin = x; p.topMargin = y;
-              tela.addView(t, p); return t;
+              p.leftMargin = (int)(w * Menu.cfg(this).getFloat("x_" + s, x / (float)w));
+              p.topMargin = (int)(h * Menu.cfg(this).getFloat("y_" + s, y / (float)h));
+              t.setAlpha(.45f); tela.addView(t, p); return t;
+            }
+            float escala() { return new float[]{.8f, 1f, 1.25f}[Menu.cfg(this).getInt("tam", 1)]; }
+            void arrastar(View v, MotionEvent e, String s) {
+              FrameLayout.LayoutParams p = (FrameLayout.LayoutParams)v.getLayoutParams();
+              if (e.getActionMasked() == 2) {
+                p.leftMargin += (int)(e.getX() - v.getWidth() / 2); p.topMargin += (int)(e.getY() - v.getHeight() / 2);
+                v.setLayoutParams(p);
+              } else if (e.getActionMasked() == 1) Menu.cfg(this).edit().putFloat("x_" + s, p.leftMargin / (float)w).putFloat("y_" + s, p.topMargin / (float)h).commit();
             }
             void botao(String s, int tecla, float x, float y) {
-              bola(s, (int)(w * x), (int)(h * y), (int)(h * .14f)).setOnTouchListener((v, e) -> {
+              bola(s, (int)(w * x), (int)(h * y), (int)(h * .14f * escala())).setOnTouchListener((v, e) -> {
+                if (editar) { arrastar(v, e, s); return true; }
                 int a = e.getActionMasked();
+                if (a == 0 && Menu.cfg(this).getInt("vibra", 0) == 1) v.performHapticFeedback(1, 2);
                 if (a == 0) retro.sendKeyEvent(0, tecla, 0); else if (a == 1 || a == 3) retro.sendKeyEvent(1, tecla, 0);
                 return true;
               });
             }
             void direcional() {
-              bola("\u271b", (int)(w * .04f), (int)(h * .50f), (int)(h * .40f)).setOnTouchListener((v, e) -> {
-                int a = e.getActionMasked(); float x = 0, y = 0;
+              int lado = (int)(h * .40f * escala()), pino = (int)(lado * .52f);
+              FrameLayout base = new FrameLayout(this);
+              base.setBackground(disco(lado, new int[]{0xcc3a3a44, 0xcc15151c}, 0xddffffff, lado / 30));
+              View manche = new View(this);
+              manche.setBackground(disco(pino, new int[]{0xffff8ad0, 0xffe0118a, 0xff78004f}, 0xff000000, pino / 16));
+              base.addView(manche, new FrameLayout.LayoutParams(pino, pino, 17));
+              FrameLayout.LayoutParams p = new FrameLayout.LayoutParams(lado, lado);
+              p.leftMargin = (int)(w * Menu.cfg(this).getFloat("x_\u271b", .04f));
+              p.topMargin = (int)(h * Menu.cfg(this).getFloat("y_\u271b", .50f));
+              base.setAlpha(.5f); tela.addView(base, p);
+              base.setOnTouchListener((v, e) -> {
+                if (editar) { arrastar(v, e, "\u271b"); return true; }
+                int a = e.getActionMasked(); float x = 0, y = 0, raio = (lado - pino) / 2f;
                 if (a != 1 && a != 3) {
-                  float dx = e.getX() / v.getWidth() - .5f, dy = e.getY() / v.getHeight() - .5f;
-                  if (Math.abs(dx) > .15f) x = Math.signum(dx);
-                  if (Math.abs(dy) > .15f) y = Math.signum(dy);
+                  x = (e.getX() - lado / 2f) / raio; y = (e.getY() - lado / 2f) / raio;
+                  float dist = (float)Math.hypot(x, y);
+                  if (dist > 1) { x /= dist; y /= dist; }
                 }
-                retro.sendMotionEvent(GLRetroView.MOTION_SOURCE_DPAD, x, y, 0);
+                manche.setTranslationX(x * raio); manche.setTranslationY(y * raio);
+                if (retro != null) {
+                  retro.sendMotionEvent(GLRetroView.MOTION_SOURCE_ANALOG_LEFT, x, y, 0);
+                  retro.sendMotionEvent(GLRetroView.MOTION_SOURCE_DPAD, Math.abs(x) > .4f ? Math.signum(x) : 0, Math.abs(y) > .4f ? Math.signum(y) : 0, 0);
+                }
                 return true;
               });
             }
+            android.graphics.drawable.GradientDrawable disco(int lado, int[] cores, int borda, int largura) {
+              android.graphics.drawable.GradientDrawable f = new android.graphics.drawable.GradientDrawable();
+              f.setShape(1); f.setColors(cores); f.setGradientType(1); f.setGradientCenter(.4f, .35f);
+              f.setGradientRadius(lado * .7f); f.setStroke(largura, borda); return f;
+            }
             public boolean dispatchKeyEvent(KeyEvent e) {
               int k = e.getKeyCode();
-              if (!KeyEvent.isGamepadButton(k)) return super.dispatchKeyEvent(e);
-              int t = k == 96 ? 97 : k == 97 ? 96 : k == 99 ? 100 : k == 100 ? 99 : k;
-              retro.sendKeyEvent(e.getAction(), t, 0); return true;
+              if (editar || !KeyEvent.isGamepadButton(k)) return super.dispatchKeyEvent(e);
+              for (int i = 0; i < Menu.ALVO.length; i++)
+                if (Menu.cfg(this).getInt("m" + Menu.ALVO[i], Menu.PADRAO[i]) == k) retro.sendKeyEvent(e.getAction(), Menu.ALVO[i], 0);
+              return true;
             }
             public boolean dispatchGenericMotionEvent(MotionEvent e) {
-              if ((e.getSource() & InputDevice.SOURCE_JOYSTICK) != InputDevice.SOURCE_JOYSTICK) return super.dispatchGenericMotionEvent(e);
+              if (editar || (e.getSource() & InputDevice.SOURCE_JOYSTICK) != InputDevice.SOURCE_JOYSTICK) return super.dispatchGenericMotionEvent(e);
               retro.sendMotionEvent(GLRetroView.MOTION_SOURCE_DPAD, e.getAxisValue(15), e.getAxisValue(16), 0);
               retro.sendMotionEvent(GLRetroView.MOTION_SOURCE_ANALOG_LEFT, e.getAxisValue(0), e.getAxisValue(1), 0);
               return true;
